@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0
+// SPDX-License-Identifier: MIT
 pragma solidity 0.8.39; // Most recent version solidity
 
 // V2: Secured AMM Logic
@@ -6,23 +6,29 @@ pragma solidity 0.8.39; // Most recent version solidity
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/security/Pausable.sol";
 
 
 // TODO_REPORT: ReentrancyGuard added to prevent recursive calls
-contract AmmContract is ReentrancyGuard {
+contract AmmContract is ReentrancyGuard, Ownable, Pausable {
     // TODO_REPORT: ERC20 functions now added to IERC20 variables/tokens
     using SafeERC20 for IERC20;
 
     // TODO_REPORT: State Variables
-    IERC20 public token0;
-    IERC20 public token1;
+    IERC20 public immutable token0;
+    IERC20 public immutable token1;                                               
 
     uint256 public reserve0;
     uint256 public reserve1;
 
+    uint256 public constant MIN_RESERVE = 1000 * 10**18; // 1000 tokens
+
     // TODO_REPORT: Mapping to track LP Tokens or shares
     // TODO: Add global decorator to check that liquidity is balanced globally compared to 
     mapping(address => uint256) public liquidityShares;
+    // 5. Token Whitelist
+    mapping(address => bool) public approvedTokens;
 
     // TODO_REPORT: totalLiquidity is the w value?
     uint256 public totalLiquidity;
@@ -44,6 +50,19 @@ contract AmmContract is ReentrancyGuard {
         require(_token0 != _token1, "Tokens must be different");
         token0 = IERC20(_token0);
         token1 = IERC20(_token1);
+    }
+
+    // 2. Emergency Pause
+    function pause() external onlyOwner {
+        _pause();
+    }
+
+    function unpause() external onlyOwner {
+        _unpause();
+    }
+
+    function addApprovedToken(address token) external onlyOwner {
+        approvedTokens[token] = true;
     }
 
     // Function to add liquidity
@@ -84,6 +103,7 @@ contract AmmContract is ReentrancyGuard {
     // minimum amount of each reserve is expected from user
     function removeLiquidity(uint256 shareAmount, uint256 minA, uint256 minB, uint256 deadline) external nonReentrant {
         require(block.timestamp <= deadline, "Transaction expired");
+        require(reserveA - amountA >= MIN_RESERVE, "Reserve too low");
         // TODO: Review if you can add a checker if the sender has no liquidity inside the contract
         require(liquidityShares[msg.sender] >= shareAmount, "Insufficient shares");
 
@@ -110,12 +130,16 @@ contract AmmContract is ReentrancyGuard {
 
     // Function to swap tokens
     // Justification: Includes fee calculation and slippage protection
-    function swap(bool swapAforB, uint256 amountIn, uint256 minAmountOut, uint256 deadline) external nonReentrant {
+    function swap(bool swapAforB, uint256 amountIn, uint256 minAmountOut, uint256 deadline) external nonReentrant whenNotPaused {
         require(block.timestamp <= deadline, "Transaction expired");
         require(amountIn > 0, "Amount in must be > 0");
 
         IERC20 tokenIn = swapAforB ? token0 : token1;
         IERC20 tokenOut = swapAforB ? token1 : token0;
+
+        require(approvedTokens[tokenIn], "Token not approved");
+        require(approvedTokens[tokenOut], "Token not approved");
+
         uint256 reserveIn = swapAforB ? reserve0 : reserve1;
         uint256 reserveOut = swapAforB ? reserve1 : reserve0;
 
