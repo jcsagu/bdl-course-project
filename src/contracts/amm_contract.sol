@@ -3,8 +3,8 @@ pragma solidity 0.8.39;
 
 import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import "@openzeppelin/contracts/security/ReentrancyGuard.sol";
-import "@openzeppelin/contracts/security/Pausable.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/utils/Pausable.sol";
 import "@openzeppelin/contracts/access/Ownable.sol";
 
 
@@ -196,13 +196,13 @@ contract AmmContract is ReentrancyGuard, Pausable, Ownable {
             }
         }
 
-        tokenOut.199(msg.sender, amountOut);
+        tokenOut.safeTransfer(msg.sender, amountOut);
 
         emit Swap(msg.sender, address(tokenIn), amountIn, amountOut);
     }
 
     /// @notice Auxiliary square root function
-    /// @param y 
+    /// @param y number
     function sqrt(uint256 y) internal pure returns (uint256 z) {
         if (y > 3) {
             z = y;
@@ -217,8 +217,8 @@ contract AmmContract is ReentrancyGuard, Pausable, Ownable {
     }
 
     /// @notice Auxiliary minimum function
-    /// @param a 
-    /// @param b 
+    /// @param a number1
+    /// @param b number2
     function min(uint256 a, uint256 b) internal pure returns (uint256) {
         return (a < b) ? a : b;
     }
